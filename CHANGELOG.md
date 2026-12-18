@@ -1,6 +1,43 @@
 # Changelog
 
 
+## v2.0.0
+
+[compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v1.4.1...v2.0.0)
+
+### 🩹 Fixes
+
+- **release:** Validate canonical versions and order prereleases with semver ([e7d6525](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/e7d6525))
+- **release:** Validate notes before pushing the commit and tag atomically ([ca96fd3](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/ca96fd3))
+- Preserve Lambda query values across gateway, ALB and Lattice events ([c263dda](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/c263dda))
+- Normalize ALB list headers and preserve immutable response cookies ([95f0e38](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/95f0e38))
+- Stream Lambda responses with backpressure and decode forwarded binary bodies ([d0f3467](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/d0f3467))
+- Rebuild distribution files when packing local tarballs ([229c2f4](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/229c2f4))
+- Mark GitHub prereleases and publish them to npm next ([9d599c6](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/9d599c6))
+
+### 📖 Documentation
+
+- Add the working-method, conciseness and user-docs rules ([580d810](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/580d810))
+- Fix an invented command in AGENTS.md ([5dcad2b](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/5dcad2b))
+- Add the three-tier docs convention ([6b4663c](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/6b4663c))
+- **agent:** Canonical section names and order, and the method inline ([247a949](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/247a949))
+- **agents:** Bound code-comment length, not just its topic ([701988a](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/701988a))
+- Re-baseline agent docs onto canonical blocks ([a184075](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/a184075))
+
+### 🏡 Chore
+
+- **devcontainer:** Migrate pnpm store mount to XDG ~/.local/share/pnpm ([37cac05](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/37cac05))
+
+### ✅ Tests
+
+- **release:** Distinguish invalid versions from non-increasing updates ([afe7086](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/afe7086))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+- Codex
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.4.1
 
 [compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v1.4.0...v1.4.1)
