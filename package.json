@@ -60,7 +60,7 @@
     "release:check": "node scripts/check-release-version.mjs",
     "release:preview": "pnpm dlx changelogen@latest",
     "prepare": "simple-git-hooks",
-    "prepublishOnly": "pnpm run build"
+    "prepack": "pnpm run build 1>&2"
   },
   "peerDependencies": {
     "hono": ">=4.7.11"
