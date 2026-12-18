@@ -10,6 +10,8 @@
 
 ## Features, Changes & Roadmap
 - [x] Preserve repeated and empty query parameters for API Gateway, ALB and VPC Lattice. ALB parameters retain their original URL encoding.
+- [x] Use the ALB multi-value headers for both the request URL and headers. Repeated list fields use commas and cookie pairs use semicolons.
+- [x] Copy response cookies to the event-specific output without modifying the original response headers.
 - [x] Codebase is refactored quite a bit.
 - [x] Add routing support for trigger events.
   - > I.e, support for S3, SQS, etc. triggers, which would also support a simpler cross-function call interface.

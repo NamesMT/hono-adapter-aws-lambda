@@ -57,3 +57,44 @@ describe('request query strings', () => {
     expect(new URL(getProcessor(event).createRequest(event).url).search).toBe('?flag=&search=a%26b')
   })
 })
+
+it('uses the ALB multi-value host and combines list fields separately from cookies', () => {
+  const event = {
+    body: null,
+    isBase64Encoded: false,
+    httpMethod: 'GET',
+    path: '/items',
+    requestContext: { elb: { targetGroupArn: 'group' } },
+    headers: { host: 'ignored.example' },
+    multiValueHeaders: {
+      'Host': ['service.example'],
+      'Accept': ['application/json', 'text/plain'],
+      'Cookie': ['lang=en', 'theme=dark'],
+      'X-Empty': [''],
+    },
+  } satisfies ALBEvent
+  const request = getProcessor(event).createRequest(event)
+  expect(request.headers.get('accept')).toBe('application/json, text/plain')
+  expect(request.headers.get('cookie')).toBe('lang=en; theme=dark')
+  expect(request.headers.get('x-empty')).toBe('')
+  expect(request.url).toBe('https://service.example/items')
+})
+
+it('copies cookies without editing the original response headers', async () => {
+  const event = {
+    body: null,
+    isBase64Encoded: false,
+    httpMethod: 'GET',
+    path: '/',
+    requestContext: { elb: { targetGroupArn: 'group' } },
+    multiValueHeaders: { host: ['service.example'] },
+  } satisfies ALBEvent
+  const cookies = ['lang=en; Path=/', 'theme=dark; HttpOnly']
+  const response = new Response('ok')
+  for (const cookie of cookies)
+    response.headers.append('Set-Cookie', cookie)
+  const result = await getProcessor(event).createResult(event, response)
+  expect(response.headers.getSetCookie()).toEqual(cookies)
+  expect(result.multiValueHeaders['set-cookie']).toEqual(cookies)
+  expect(result.headers).not.toHaveProperty('set-cookie')
+})

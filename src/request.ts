@@ -25,8 +25,6 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
 
   protected abstract getHeaders(event: E): Headers
 
-  protected abstract getCookies(event: E, headers: Headers): void
-
   protected abstract setCookiesToResult(
     event: E,
     result: LambdaHandlerResult,
@@ -35,15 +33,14 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
 
   createRequest(event: E): Request {
     const queryString = this.getQueryString(event)
+    const headers = this.getHeaders(event)
     const domainName
       = event.requestContext && 'domainName' in event.requestContext
         ? event.requestContext.domainName
-        : (event as unknown as APIGatewayProxyEventV2).headers?.host ?? (event as unknown as APIGatewayProxyEvent).multiValueHeaders?.host?.[0]
+        : headers.get('host') ?? undefined
     const path = this.getPath(event)
     const urlPath = `https://${domainName}${path}`
     const url = queryString ? `${urlPath}?${queryString}` : urlPath
-
-    const headers = this.getHeaders(event)
 
     const method = this.getMethod(event)
     const requestInit: RequestInit = {
@@ -86,6 +83,8 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
 
     this.setCookies(event, res, result)
     res.headers.forEach((value, key) => {
+      if (key === 'set-cookie')
+        return
       result.headers[key] = value
       if ('multiValueHeaders' in event) {
         result.multiValueHeaders![key] = [value]
@@ -103,7 +102,6 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
 
       if (Array.isArray(cookies)) {
         this.setCookiesToResult(event, result, cookies)
-        res.headers.delete('set-cookie')
       }
     }
   }
@@ -179,18 +177,8 @@ class EventV1Processor extends RequestEventProcessor<APIGatewayProxyEvent> {
     return serializeQuery(event.multiValueQueryStringParameters ?? event.queryStringParameters ?? {})
   }
 
-  protected getCookies(
-    // eslint-disable-next-line unused-imports/no-unused-vars
-    event: APIGatewayProxyEvent,
-    // eslint-disable-next-line unused-imports/no-unused-vars
-    headers: Headers,
-  ): void {
-    // nop
-  }
-
   protected getHeaders(event: APIGatewayProxyEvent): Headers {
     const headers = new Headers()
-    this.getCookies(event, headers)
     if (event.multiValueHeaders) {
       for (const [k, values] of Object.entries(event.multiValueHeaders)) {
         if (values) {
@@ -228,10 +216,8 @@ class ALBProcessor extends RequestEventProcessor<ALBEvent> {
     // https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html#multi-value-headers
     if (event.multiValueHeaders) {
       for (const [key, values] of Object.entries(event.multiValueHeaders)) {
-        if (values && Array.isArray(values)) {
-          // https://www.rfc-editor.org/rfc/rfc9110.html#name-common-rules-for-defining-f
-          headers.set(key, sanitizeHeaderValue(values.join('; ')))
-        }
+        // Fetch joins Cookie with "; " and ordinary list fields with ", ".
+        values?.forEach(value => headers.append(key, sanitizeHeaderValue(value)))
       }
     }
     else {
@@ -255,19 +241,6 @@ class ALBProcessor extends RequestEventProcessor<ALBEvent> {
   protected getQueryString(event: ALBEvent): string {
     // ALB passes encoded data. Prefer the full list when a framework supplies both forms.
     return serializeQuery(event.multiValueQueryStringParameters ?? event.queryStringParameters ?? {}, value => value)
-  }
-
-  protected getCookies(event: ALBEvent, headers: Headers): void {
-    let cookie
-    if (event.multiValueHeaders) {
-      cookie = event.multiValueHeaders.cookie?.join('; ')
-    }
-    else {
-      cookie = event.headers ? event.headers.cookie : undefined
-    }
-    if (cookie) {
-      headers.append('Cookie', cookie)
-    }
   }
 
   protected setCookiesToResult(
@@ -311,10 +284,6 @@ class LatticeV2Processor extends RequestEventProcessor<LatticeProxyEventV2> {
       }
     }
     return headers
-  }
-
-  protected getCookies(): void {
-    // nop
   }
 
   protected setCookiesToResult(
