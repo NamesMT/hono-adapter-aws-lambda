@@ -49,6 +49,8 @@ See some more examples in the test file: [test/index.test.ts](test/index.test.ts
 
 ## Releasing
 
+Run `pnpm install` before checking a version locally. Use a higher SemVer without a leading `v` or build metadata. For example, `1.0.0-rc.10` follows `1.0.0-rc.2`.
+
 Releases are manual and version-first: the version is an input, not decided by the workflow.
 
 1. Run **Actions → Release → Run workflow**, enter the version to ship without a leading `v`
