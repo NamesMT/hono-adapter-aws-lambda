@@ -16,7 +16,7 @@ function sanitizeHeaderValue(value: string): string {
   return encodeURIComponent(value)
 }
 
-abstract class RequestEventProcessor<E extends LambdaRequestEvent | LatticeProxyEventV2> implements EventProcessor<E> {
+abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements EventProcessor<E> {
   protected abstract getPath(event: E): string
 
   protected abstract getMethod(event: E): string
@@ -152,34 +152,36 @@ class EventV2Processor extends RequestEventProcessor<APIGatewayProxyEventV2> {
 
 export const v2Processor: EventV2Processor = new EventV2Processor()
 
-class EventV1Processor extends RequestEventProcessor<Exclude<LambdaRequestEvent, APIGatewayProxyEventV2>> {
-  protected getPath(event: Exclude<LambdaRequestEvent, APIGatewayProxyEventV2>): string {
+function serializeQuery(
+  parameters: Record<string, string | string[] | undefined>,
+  encode: (value: string) => string = encodeURIComponent,
+): string {
+  const pairs: string[] = []
+  for (const [key, values] of Object.entries(parameters)) {
+    if (values == null)
+      continue
+    for (const value of Array.isArray(values) ? values : [values])
+      pairs.push(`${encode(key)}=${encode(value)}`)
+  }
+  return pairs.join('&')
+}
+
+class EventV1Processor extends RequestEventProcessor<APIGatewayProxyEvent> {
+  protected getPath(event: APIGatewayProxyEvent): string {
     return event.path
   }
 
-  protected getMethod(event: Exclude<LambdaRequestEvent, APIGatewayProxyEventV2>): string {
+  protected getMethod(event: APIGatewayProxyEvent): string {
     return event.httpMethod
   }
 
-  protected getQueryString(event: Exclude<LambdaRequestEvent, APIGatewayProxyEventV2>): string {
-    // API Gateway passes decoded values, so we need to re-encode them to preserve the original URL
-    if ((event as APIGatewayProxyEvent).multiValueQueryStringParameters) {
-      return Object.entries((event as APIGatewayProxyEvent).multiValueQueryStringParameters || {})
-        .filter(([, value]) => value)
-        .map(([key, values]) => values!.map(value => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&'))
-        .join('&')
-    }
-    else {
-      return Object.entries(event.queryStringParameters || {})
-        .filter(([, value]) => value)
-        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value || '')}`)
-        .join('&')
-    }
+  protected getQueryString(event: APIGatewayProxyEvent): string {
+    return serializeQuery(event.multiValueQueryStringParameters ?? event.queryStringParameters ?? {})
   }
 
   protected getCookies(
     // eslint-disable-next-line unused-imports/no-unused-vars
-    event: Exclude<LambdaRequestEvent, APIGatewayProxyEventV2>,
+    event: APIGatewayProxyEvent,
     // eslint-disable-next-line unused-imports/no-unused-vars
     headers: Headers,
   ): void {
@@ -251,30 +253,8 @@ class ALBProcessor extends RequestEventProcessor<ALBEvent> {
   }
 
   protected getQueryString(event: ALBEvent): string {
-    // In the case of ALB Integration either queryStringParameters or multiValueQueryStringParameters can be present not both
-    /* 
-      In other cases like when using the serverless framework, the event object does contain both queryStringParameters and multiValueQueryStringParameters:
-      Below is an example event object for this URL: /payment/b8c55e69?select=amount&select=currency
-      {
-        ...
-        queryStringParameters: { select: 'currency' },
-        multiValueQueryStringParameters: { select: [ 'amount', 'currency' ] },
-      }
-      The expected results is for select to be an array with two items. However the pre-fix code is only returning one item ('currency') in the array.
-      A simple fix would be to invert the if statement and check the multiValueQueryStringParameters first.
-    */
-    if (event.multiValueQueryStringParameters) {
-      return Object.entries(event.multiValueQueryStringParameters || {})
-        .filter(([, value]) => value)
-        .map(([key, value]) => `${key}=${value?.join(`&${key}=`)}`)
-        .join('&')
-    }
-    else {
-      return Object.entries(event.queryStringParameters || {})
-        .filter(([, value]) => value)
-        .map(([key, value]) => `${key}=${value}`)
-        .join('&')
-    }
+    // ALB passes encoded data. Prefer the full list when a framework supplies both forms.
+    return serializeQuery(event.multiValueQueryStringParameters ?? event.queryStringParameters ?? {}, value => value)
   }
 
   protected getCookies(event: ALBEvent, headers: Headers): void {
@@ -317,8 +297,8 @@ class LatticeV2Processor extends RequestEventProcessor<LatticeProxyEventV2> {
     return event.method
   }
 
-  protected getQueryString(): string {
-    return ''
+  protected getQueryString(event: LatticeProxyEventV2): string {
+    return serializeQuery(event.queryStringParameters ?? {})
   }
 
   protected getHeaders(event: LatticeProxyEventV2): Headers {

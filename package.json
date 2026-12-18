@@ -71,22 +71,22 @@
     }
   },
   "dependencies": {
-    "@namesmt/utils-lambda": "^0.1.4",
-    "@types/aws-lambda": "^8.10.163"
+    "@namesmt/utils-lambda": "^0.1.7",
+    "@types/aws-lambda": "^8.10.165"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^7.7.3",
-    "@types/node": "^24.13.4",
-    "@vitest/coverage-v8": "^3.2.7",
-    "eslint": "^9.39.2",
+    "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "^4.1.12",
+    "eslint": "^9.39.5",
     "klona": "^2.0.6",
     "lint-staged": "^16.4.0",
     "semver": "^7.8.6",
     "simple-git-hooks": "^2.14.0",
-    "tsdown": "^0.23.0",
-    "tsx": "^4.23.13",
-    "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "tsdown": "^0.23.10",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm lint-staged"
