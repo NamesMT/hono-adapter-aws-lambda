@@ -60,7 +60,4 @@ describe('basic', () => {
       })
     })
   })
-
-  describe.skip('stream handler', () => {
-  })
 })

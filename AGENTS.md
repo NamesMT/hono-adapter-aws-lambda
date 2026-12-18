@@ -41,8 +41,7 @@ pnpm run dev             # alias of `pnpm run watch`
 - `src/index.ts` — public entry; re-exports `handle`/`streamHandle` (`handler.ts`), the trigger API
   (`trigger.ts`) and `types.ts`. `src/request.ts` turns events into requests, `src/common.ts` picks
   the processor and holds binary content-type helpers, `src/utils/event.ts` builds minimal events.
-- `test/index.test.ts` — the whole suite (one test; the stream-handler suite is `describe.skip`);
-  imports via the `#src/*` alias with a `.js` suffix and the fixture `test/sample-event-v2.json`.
+- `test/index.test.ts` covers routing, `test/request.test.ts` covers event conversion and `test/stream.test.ts` exercises streaming with a stub Lambda runtime and real Node streams.
 - `package.json`: `imports` maps `#src/*` -> `./src/*`; `exports`/`main`/`module`/`types` point at
   `dist/`, and `files` ships only `dist`.
 - `.github/workflows/` — `ci.yml` runs lint + types + `pnpm test` (no coverage) on Node 22.x for

@@ -1,26 +1,12 @@
-import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
+import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2, StreamifyHandler } from 'aws-lambda'
 import type { Env, Hono, Schema } from 'hono'
-import type { ReadableStreamDefaultReader } from 'stream/web'
 import type { ResultOptions } from './common'
 import type { AdapterEvent, LambdaContext, LambdaHandler, LambdaHandlerResult } from './types'
+import { Buffer } from 'node:buffer'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { getProcessor } from './common'
 import { minimalEvent } from './utils/event'
-
-async function writableWriteReadable(writer: NodeJS.WritableStream, reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
-  let readResult = await reader.read()
-  while (!readResult.done) {
-    writer.write(readResult.value)
-    readResult = await reader.read()
-  }
-  writer.end()
-}
-
-function stringToReadable(str: string): Readable {
-  // eslint-disable-next-line node/prefer-global/buffer
-  return Readable.from(Buffer.from(str))
-}
 
 function resultToStreamMetadata(result: APIGatewayProxyStructuredResultV2) {
   return {
@@ -64,52 +50,35 @@ export function streamHandle<
   E extends Env = Env,
   S extends Schema = {},
   BasePath extends string = '/',
->(app: Hono<E, S, BasePath>, handleConfig?: HandleConfigOptions): LambdaHandler<AdapterEvent> {
-  // @ts-expect-error awslambda is not a standard API
-  return awslambda.streamifyResponse(
-    async (event, responseStream, context) => {
+>(app: Hono<E, S, BasePath>, handleConfig?: HandleConfigOptions): StreamifyHandler<AdapterEvent, void> {
+  return awslambda.streamifyResponse<AdapterEvent>(async (event, responseStream, context) => {
+    let metadata: Record<string, unknown>
+    let body: Readable
+    try {
       await processConfig(event, context, handleConfig)
+      const req = getProcessor(event).createRequest(event)
+      const res = await app.fetch(req, { event, context })
 
-      const processor = getProcessor(event)
-      try {
-        const req = processor.createRequest(event)
-
-        const res = await app.fetch(req, {
-          event,
-          context,
-        })
-
-        if (res.headers.get('$HAAL-returnBody')) {
-          const result = (await res.json()) as APIGatewayProxyStructuredResultV2
-
-          // Update response stream metadata
-          responseStream = awslambda.HttpResponseStream.from(responseStream, resultToStreamMetadata(result))
-
-          const bodyStream = stringToReadable(result.body || '')
-
-          await pipeline(bodyStream, responseStream)
-        }
-        else {
-          // Update response stream metadata
-          responseStream = awslambda.HttpResponseStream.from(responseStream, responseToStreamMetadata(res))
-
-          if (res.body) {
-            await writableWriteReadable(responseStream, res.body.getReader())
-          }
-          else {
-            responseStream.write('')
-          }
-        }
+      if (res.headers.get('$HAAL-returnBody')) {
+        const result = await res.json() as APIGatewayProxyStructuredResultV2
+        metadata = resultToStreamMetadata(result)
+        body = Readable.from(Buffer.from(result.body ?? '', result.isBase64Encoded ? 'base64' : 'utf8'))
       }
-      catch (error) {
-        console.error('Error processing request:', error)
-        responseStream.write('Internal Server Error')
+      else {
+        metadata = responseToStreamMetadata(res)
+        // Lambda emits metadata on the first write, even for a bodyless 204.
+        body = res.body ? Readable.fromWeb(res.body) : Readable.from(Buffer.alloc(0))
       }
-      finally {
-        responseStream.end()
-      }
-    },
-  )
+    }
+    catch (error) {
+      console.error('Error processing request:', error)
+      metadata = { statusCode: 500 }
+      body = Readable.from('Internal Server Error')
+    }
+
+    // After committing metadata, a stream failure must abort the response.
+    await pipeline(body, awslambda.HttpResponseStream.from(responseStream, metadata))
+  })
 }
 
 /**

@@ -20,6 +20,10 @@
   - See [#10](https://github.com/NamesMT/hono-adapter-aws-lambda/issues/10) for more information.
 - [x] Support returning a Lambda response result directly, useful for returning the response of another invoked function.
 
+## Streaming responses
+
+`streamHandle(app)` uses the Lambda streaming runtime. It waits for the destination to finish and decodes base64 bodies on forwarded Lambda results. If setup fails before headers are sent, the adapter returns HTTP 500. After streaming starts, a failed transfer rejects the handler without appending an error message to the payload.
+
 ## Usage
 ### Install package:
 ```sh
