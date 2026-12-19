@@ -98,3 +98,18 @@ it('copies cookies without editing the original response headers', async () => {
   expect(result.multiValueHeaders['set-cookie']).toEqual(cookies)
   expect(result.headers).not.toHaveProperty('set-cookie')
 })
+
+it.each(['GET', 'HEAD', 'POST'])('normalizes ALB body and header metadata for %s', async (httpMethod) => {
+  const event = {
+    body: 'hé',
+    isBase64Encoded: false,
+    httpMethod,
+    path: '/',
+    requestContext: { elb: { targetGroupArn: 'group' } },
+    headers: { 'host': 'service.example', 'content-length': '9', 'x-empty': '' },
+  } satisfies ALBEvent
+  const request = getProcessor(event).createRequest(event)
+  expect(request.headers.get('x-empty')).toBe('')
+  expect(request.headers.get('content-length')).toBe(httpMethod === 'POST' ? '3' : null)
+  expect(await request.text()).toBe(httpMethod === 'POST' ? 'hé' : '')
+})

@@ -48,7 +48,11 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
       method,
     }
 
-    if (event.body) {
+    // Fetch forbids bodies on GET and HEAD, even if the event includes one.
+    if (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD') {
+      headers.delete('content-length')
+    }
+    else if (event.body) {
       const body = event.isBase64Encoded ? decodeBase64(event.body) : new TextEncoder().encode(event.body)
       requestInit.body = body
       headers.set('content-length', body.length.toString())
@@ -139,7 +143,7 @@ class EventV2Processor extends RequestEventProcessor<APIGatewayProxyEventV2> {
     this.getCookies(event, headers)
     if (event.headers) {
       for (const [k, v] of Object.entries(event.headers)) {
-        if (v) {
+        if (v != null) {
           headers.set(k, v)
         }
       }
@@ -188,7 +192,7 @@ class EventV1Processor extends RequestEventProcessor<APIGatewayProxyEvent> {
     }
     if (event.headers) {
       for (const [k, v] of Object.entries(event.headers)) {
-        if (v && !headers.has(k)) {
+        if (v != null && !headers.has(k)) {
           headers.set(k, sanitizeHeaderValue(v))
         }
       }
@@ -222,7 +226,7 @@ class ALBProcessor extends RequestEventProcessor<ALBEvent> {
     }
     else {
       for (const [key, value] of Object.entries(event.headers ?? {})) {
-        if (value) {
+        if (value != null) {
           headers.set(key, sanitizeHeaderValue(value))
         }
       }
