@@ -8,6 +8,9 @@ import { defaultIsContentTypeBinary, isContentEncodingBinary } from './common'
 
 // eslint-disable-next-line no-control-regex
 const NON_ASCII_REGEX = /[^\x00-\x7F]/
+// Fetch accepts header characters up to U+00FF.
+const NON_LATIN1_REGEX = /[\u0100-\uFFFF]/
+const NON_LATIN1_RUN_REGEX = /[\u0100-\uFFFF]+/g
 // Same rule as upstream's fix for GHSA-fchq-xxfc-3c5m
 const VALID_HOST_REGEX = /^(?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/i
 
@@ -16,6 +19,11 @@ function sanitizeHeaderValue(value: string): string {
   if (!NON_ASCII_REGEX.test(value))
     return value
   return encodeURIComponent(value)
+}
+
+/** Encode only the characters Fetch rejects: `=` and `;` must stay readable. */
+function sanitizeCookie(value: string): string {
+  return value.replace(NON_LATIN1_RUN_REGEX, encodeURIComponent)
 }
 
 abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements EventProcessor<E> {
@@ -132,7 +140,7 @@ class EventV2Processor extends RequestEventProcessor<APIGatewayProxyEventV2> {
 
   protected getCookies(event: APIGatewayProxyEventV2, headers: Headers): void {
     if (Array.isArray(event.cookies)) {
-      headers.set('Cookie', event.cookies.join('; '))
+      headers.set('Cookie', sanitizeCookie(event.cookies.join('; ')))
     }
   }
 
@@ -149,9 +157,12 @@ class EventV2Processor extends RequestEventProcessor<APIGatewayProxyEventV2> {
     this.getCookies(event, headers)
     if (event.headers) {
       for (const [k, v] of Object.entries(event.headers)) {
-        if (v != null) {
-          headers.set(k, v)
-        }
+        if (v == null)
+          continue
+        if (k.toLowerCase() !== 'cookie')
+          headers.set(k, NON_LATIN1_REGEX.test(v) ? encodeURIComponent(v) : v)
+        else if (!event.cookies?.length)
+          headers.set(k, sanitizeCookie(v))
       }
     }
     return headers
