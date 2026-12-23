@@ -1,4 +1,6 @@
-minimumReleaseAge: 0
+# New versions wait a day (pnpm default), except our own packages.
+minimumReleaseAgeExclude:
+  - '@namesmt/*'
 shellEmulator: true
 trustPolicy: no-downgrade
 allowBuilds:
