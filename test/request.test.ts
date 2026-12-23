@@ -3,27 +3,37 @@ import type { LatticeProxyEventV2 } from '#src/types.js'
 import { describe, expect, it } from 'vitest'
 import { getProcessor } from '#src/common.js'
 
+function latticeEvent(overrides: Partial<LatticeProxyEventV2> = {}): LatticeProxyEventV2 {
+  return {
+    version: '2.0',
+    method: 'GET',
+    path: '/items',
+    headers: { host: ['service.example'] },
+    queryStringParameters: {},
+    body: null,
+    isBase64Encoded: false,
+    requestContext: {
+      serviceNetworkArn: 'network',
+      serviceArn: 'service',
+      targetGroupArn: 'group',
+      region: 'us-east-1',
+      timeEpoch: '0',
+      identity: {},
+    },
+    ...overrides,
+  }
+}
+
 describe('request query strings', () => {
-  it('preserves VPC Lattice repeated, reserved and empty values', () => {
-    const event: LatticeProxyEventV2 = {
-      version: '2.0',
-      method: 'GET',
-      path: '/items',
-      headers: { host: ['service.example'] },
-      queryStringParameters: { 'x&y': ['first', 'a+b=#', ''], 'absent': undefined },
-      body: null,
-      isBase64Encoded: false,
-      requestContext: {
-        serviceNetworkArn: 'network',
-        serviceArn: 'service',
-        targetGroupArn: 'group',
-        region: 'us-east-1',
-        timeEpoch: '0',
-        identity: {},
-      },
-    }
-    const request = getProcessor(event).createRequest(event)
-    expect([...new URL(request.url).searchParams]).toEqual([['x&y', 'first'], ['x&y', 'a+b=#'], ['x&y', '']])
+  it.each([
+    ['documented, query inside path', '/items?x%26y=first&x%26y=a%2Bb%3D%23&x%26y='],
+    ['undocumented, query only in parameters', '/items'],
+  ])('preserves VPC Lattice repeated, reserved and empty values (%s)', (_, path) => {
+    const event = latticeEvent({ path, queryStringParameters: { 'x&y': ['first', 'a+b=#', ''], 'absent': undefined } })
+    const url = new URL(getProcessor(event).createRequest(event).url)
+    expect(url.pathname).toBe('/items')
+    expect(url.search).toBe('?x%26y=first&x%26y=a%2Bb%3D%23&x%26y=')
+    expect([...url.searchParams]).toEqual([['x&y', 'first'], ['x&y', 'a+b=#'], ['x&y', '']])
   })
 
   it('keeps empty API Gateway REST parameters and encodes decoded values', () => {
