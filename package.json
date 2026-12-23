@@ -58,7 +58,7 @@
     "check": "node scripts/verify-release.mjs && pnpm lint && pnpm test:types && vitest run --coverage",
     "build": "tsdown",
     "release:check": "node scripts/check-release-version.mjs",
-    "release:preview": "pnpm dlx changelogen@latest",
+    "release:preview": "changelogen",
     "prepare": "simple-git-hooks",
     "prepack": "pnpm run build 1>&2"
   },
@@ -78,6 +78,7 @@
     "@antfu/eslint-config": "^7.7.3",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^4.1.12",
+    "changelogen": "0.6.2",
     "eslint": "^9.39.5",
     "klona": "^2.0.6",
     "lint-staged": "^16.4.0",
