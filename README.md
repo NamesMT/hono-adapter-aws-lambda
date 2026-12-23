@@ -66,7 +66,15 @@ Scheduled warm-up events therefore need a route too, such as `triggerFactory.on(
 
 All ids run before the invocation rejects. Several failures are combined into an `AggregateError`. A retry runs every id again with the full event, so make handlers idempotent.
 
-For Kinesis and DynamoDB streams, Lambda by default retries a failed batch until its records expire, and the shard is blocked meanwhile. Set `MaximumRetryAttempts` and an on-failure destination on the event source mapping.
+What AWS does with a rejected invocation, by default:
+
+| Source | Retry | Limit it with |
+| --- | --- | --- |
+| Asynchronous (S3, SNS, EventBridge) | Two more attempts, then the event is dropped | A dead-letter queue or on-failure destination |
+| SQS | The batch returns to the queue until its messages expire | A dead-letter queue with `maxReceiveCount` |
+| Kinesis, DynamoDB streams | Until the records expire, blocking the shard | `MaximumRetryAttempts` and an on-failure destination |
+| Kafka | Until it succeeds or the messages expire | `MaximumRetryAttempts` and an on-failure destination, in provisioned mode |
+| Synchronous (direct invoke) | None: the caller gets a function error, not a result with a `statusCode` | |
 
 A route that returns nothing succeeds. The exception is a last handler that calls `next()` without returning a response: it gets a 404, so the invocation rejects. To accept an error without a retry, catch it in the route, or answer below 400 from `triggerFactory.internalApp.onError`.
 
@@ -95,6 +103,18 @@ triggerFactory.on('aws:sqs', '$!', async (c) => {
 })
 ```
 Use `handle`, not `streamHandle`, and enable [`ReportBatchItemFailures`](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html#services-sqs-batchfailurereporting) on the event source mapping. Without that setting, Lambda ignores the list and deletes the whole batch. For a FIFO queue, stop at the first failure and also return every message after it.
+
+## Upgrading from 2.x
+
+HTTP requests are unchanged. For triggers, 2.x reported every failure to AWS as a success, so failed events were lost. 3.0 rejects the invocation instead. Before upgrading:
+
+1. **Make trigger handlers idempotent.** Failed events are now retried, with every id and the full event.
+2. **Limit the retries.** See the table in [Failed triggers](#failed-triggers), and set a dead-letter queue for SQS first.
+3. **Give every event a route.** Events without one, including warm-up pings, now reject. So do WebSocket, VPC Lattice V1 and custom events, which used to run `GET /`.
+4. **Check routes that bypass `triggerFactory.on`.** Routes added with `app.on('TRIGGER', …)`, and middleware that answers triggers, must set `$HAAL-returnBody`.
+5. **Accept expected errors explicitly**, by catching them in the route.
+
+A trigger route that returns nothing now succeeds with 204 instead of 404.
 
 ## Releasing
 
