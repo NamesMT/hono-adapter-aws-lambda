@@ -56,8 +56,7 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
     const urlPath = `https://${domainName}${path}`
     const url = queryString ? `${urlPath}?${queryString}` : urlPath
 
-    // Events that are neither HTTP requests nor known triggers have no method. They run `GET /`.
-    const method = this.getMethod(event) ?? 'GET'
+    const method = this.getMethod(event)
     const requestInit: RequestInit = {
       headers,
       method,
@@ -317,6 +316,10 @@ export const latticeV2Processor: LatticeV2Processor = new LatticeV2Processor()
 
 export function isProxyEventALB(event: AdapterEvent): event is ALBEvent {
   return Object.hasOwn(event, 'requestContext') && Object.hasOwn((event as LambdaRequestEvent).requestContext, 'elb')
+}
+
+export function isProxyEventV1(event: AdapterEvent): event is APIGatewayProxyEvent {
+  return typeof (event as APIGatewayProxyEvent).httpMethod === 'string'
 }
 
 export function isProxyEventV2(event: AdapterEvent): event is APIGatewayProxyEventV2 {

@@ -54,9 +54,27 @@ triggerFactory.on('aws:s3', '$!', c => c.text((c.env.event as S3Event).Records[0
 
 See some more examples in the test file: [test/index.test.ts](test/index.test.ts)
 
+### Failed triggers
+
+Lambda ignores the `statusCode` of a trigger result. Only a rejected invocation makes it retry, keep SQS messages in the queue, or use a dead-letter queue or on-failure destination. Both handlers therefore reject when:
+- a trigger route throws or responds with status 400 or higher;
+- main app middleware throws, even if `app.onError` answers 200;
+- no trigger route runs, even if `app.notFound` or `app.all('*')` answers 200;
+- the event is neither an HTTP request nor a known trigger.
+
+Scheduled warm-up events therefore need a route too, such as `triggerFactory.on('aws.events', 'warm', () => {})`. Custom payloads like `{ "warmer": true }` always reject, and so do WebSocket and VPC Lattice V1 events. Handle them before calling the adapter.
+
+All ids run before the invocation rejects. Several failures are combined into an `AggregateError`. A retry runs every id again with the full event, so make handlers idempotent.
+
+For Kinesis and DynamoDB streams, Lambda by default retries a failed batch until its records expire, and the shard is blocked meanwhile. Set `MaximumRetryAttempts` and an on-failure destination on the event source mapping.
+
+A route that returns nothing succeeds. The exception is a last handler that calls `next()` without returning a response: it gets a 404, so the invocation rejects. To accept an error without a retry, catch it in the route, or answer below 400 from `triggerFactory.internalApp.onError`.
+
+A route runs once per event, not once per record. To retry only some SQS messages, return a partial batch response as shown below.
+
 ### Returning a raw result
 
-By default a response is wrapped as `{ statusCode, headers, body, isBase64Encoded }`. Set the `$HAAL-returnBody` response header to any non-empty value to return the parsed JSON body as the Lambda result instead. With `streamHandle`, that JSON must be an HTTP-style result.
+By default a response is wrapped as `{ statusCode, headers, body, isBase64Encoded }`. Set the `$HAAL-returnBody` response header to any non-empty value to return the parsed JSON body as the Lambda result instead. With `streamHandle`, that JSON must be an HTTP-style result. The invocation then succeeds whatever the response status, unless a route or middleware threw. Middleware that answers a trigger without running its route must set this header too, and so must routes registered with `app.on('TRIGGER', getTriggerPath(…))` instead of `triggerFactory.on`.
 
 For triggers, set it from a `$!` or `$=` route. Other ids are merged into one object, so their headers are lost.
 
@@ -76,7 +94,7 @@ triggerFactory.on('aws:sqs', '$!', async (c) => {
   return c.json({ batchItemFailures }, 200, { '$HAAL-returnBody': '1' })
 })
 ```
-Use `handle`, not `streamHandle`, and enable [`ReportBatchItemFailures`](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html#services-sqs-batchfailurereporting) on the event source mapping. Without that setting, SQS deletes the whole batch. For a FIFO queue, stop at the first failure and also return every message after it.
+Use `handle`, not `streamHandle`, and enable [`ReportBatchItemFailures`](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html#services-sqs-batchfailurereporting) on the event source mapping. Without that setting, Lambda ignores the list and deletes the whole batch. For a FIFO queue, stop at the first failure and also return every message after it.
 
 ## Releasing
 

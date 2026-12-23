@@ -244,12 +244,12 @@ describe('events without a method', () => {
     ['a custom payload', { warmer: true }],
     ['a WebSocket event', { requestContext: { connectionId: 'a', routeKey: '$default' }, body: 'hi' }],
     ['a VPC Lattice V1 event', { method: 'POST', raw_path: '/items', headers: { host: 'service.example' }, body: '{}' }],
-  ])('runs GET / for %s', async (_, event) => {
+  ])('rejects %s', async (_, event) => {
     const app = new Hono<{ Bindings: { event: unknown } }>()
     app.get('/', c => c.json(c.env.event as object))
 
     await expect(handle(app)(event as any, {} as LambdaContext, () => {}))
-      .resolves
-      .toMatchObject({ statusCode: 200, body: JSON.stringify(event) })
+      .rejects
+      .toThrow('Unsupported Lambda event')
   })
 })
