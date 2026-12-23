@@ -275,7 +275,9 @@ class LatticeV2Processor extends RequestEventProcessor<LatticeProxyEventV2> {
   }
 
   protected getQueryString(event: LatticeProxyEventV2): string {
-    return serializeQuery(event.queryStringParameters ?? {})
+    // The documented `path` already carries the raw query; the parameters only repeat it.
+    // https://docs.aws.amazon.com/vpc-lattice/latest/ug/lambda-functions.html
+    return event.path.includes('?') ? '' : serializeQuery(event.queryStringParameters ?? {})
   }
 
   protected getHeaders(event: LatticeProxyEventV2): Headers {
