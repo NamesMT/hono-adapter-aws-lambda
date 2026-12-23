@@ -1,3 +1,4 @@
+import type { Handler } from 'hono'
 import { Buffer } from 'node:buffer'
 import { Writable } from 'node:stream'
 import { Hono } from 'hono'
@@ -10,8 +11,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function setup(response: Response) {
-  const app = new Hono().get('/', () => response)
+function setup(response: Response | Handler) {
+  const app = new Hono().get('/', typeof response === 'function' ? response : () => response)
   const from = vi.fn((stream: Writable, _metadata: unknown) => stream)
   vi.stubGlobal('awslambda', { streamifyResponse: (handler: unknown) => handler, HttpResponseStream: { from } })
   const chunks: Buffer[] = []
@@ -118,4 +119,10 @@ it('keeps a TypeError thrown after routing a 500', async () => {
   const { run, sink, from } = setup(new Response('null', { headers: { '$HAAL-returnBody': '1' } }))
   await run()
   expect(from).toHaveBeenCalledWith(sink, expect.objectContaining({ statusCode: 500 }))
+})
+
+it('exposes requestContext to the app', async () => {
+  const { run, chunks } = setup(c => c.text(c.env.requestContext.http.sourceIp))
+  await run()
+  expect(Buffer.concat(chunks).toString()).toBe(event.requestContext.http.sourceIp)
 })
