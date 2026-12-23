@@ -159,3 +159,32 @@ describe('host validation', () => {
     expect(getProcessor(event).createRequest(event).url).toBe(`https://${host}/public`)
   })
 })
+
+describe('headers and cookies of HTTP API events', () => {
+  const createRequest = (headers: Record<string, string>, cookies?: string[]) => {
+    const event = {
+      rawPath: '/',
+      rawQueryString: '',
+      headers,
+      cookies,
+      requestContext: { domainName: 'service.example', http: { method: 'GET' } },
+    } as unknown as APIGatewayProxyEventV2
+    return getProcessor(event).createRequest(event)
+  }
+
+  it('encodes values only when they hold a character above U+00FF', () => {
+    const { headers } = createRequest({ 'x-name': '日本', 'x-latin': 'José García', 'x-plain': 'a b%' })
+    expect(headers.get('x-name')).toBe('%E6%97%A5%E6%9C%AC')
+    expect(headers.get('x-latin')).toBe('José García')
+    expect(headers.get('x-plain')).toBe('a b%')
+  })
+
+  it.each([
+    ['cookies', {}, ['name=日本', 'latin=José', 'plain=a%20b']],
+    ['cookies over headers.cookie', { Cookie: 'ignored=1' }, ['name=日本', 'latin=José', 'plain=a%20b']],
+    ['headers.cookie alone', { cookie: 'name=日本; latin=José; plain=a%20b' }, undefined],
+    ['headers.cookie with empty cookies', { cookie: 'name=日本; latin=José; plain=a%20b' }, []],
+  ] as [string, Record<string, string>, string[] | undefined][])('reads %s', (_, headers, cookies) => {
+    expect(createRequest(headers, cookies).headers.get('cookie')).toBe('name=%E6%97%A5%E6%9C%AC; latin=José; plain=a%20b')
+  })
+})
