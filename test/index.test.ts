@@ -61,3 +61,10 @@ describe('basic', () => {
     })
   })
 })
+
+it('exposes requestContext, which the official getConnInfo reads', async () => {
+  const app = new Hono<{ Bindings: { requestContext: typeof sampleEvent.requestContext } }>()
+  app.get('/ip', c => c.text(c.env.requestContext.http.sourceIp))
+  const handler = handle(app) as ShimSimpleHandler
+  await expect(handler(makeSampleEvent({ path: '/ip' }))).resolves.toMatchObject({ body: '171.250.162.216' })
+})

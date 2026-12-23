@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2, StreamifyHandler } from 'aws-lambda'
 import type { Env, Hono, Schema } from 'hono'
 import type { ResultOptions } from './common'
-import type { AdapterEvent, LambdaContext, LambdaHandler, LambdaHandlerResult } from './types'
+import type { AdapterEvent, LambdaContext, LambdaHandler, LambdaHandlerResult, LambdaRequestEvent } from './types'
 import { Buffer } from 'node:buffer'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
@@ -32,6 +32,11 @@ function responseToStreamMetadata(res: Response) {
     headers,
     cookies,
   }
+}
+
+function createEnv(event: AdapterEvent, context?: LambdaContext) {
+  // `requestContext` is what the official `getConnInfo` reads.
+  return { event, requestContext: (event as LambdaRequestEvent).requestContext, context }
 }
 
 function requestErrorResponse(error: unknown): Response {
@@ -70,7 +75,7 @@ export function streamHandle<
       catch (error) {
         request = requestErrorResponse(error)
       }
-      const res = request instanceof Response ? request : await app.fetch(request, { event, context })
+      const res = request instanceof Response ? request : await app.fetch(request, createEnv(event, context))
 
       if (res.headers.get('$HAAL-returnBody')) {
         const result = await res.json() as APIGatewayProxyStructuredResultV2
@@ -115,10 +120,7 @@ export function handle<E extends Env = Env, S extends Schema = {}, BasePath exte
       return processor.createResult(event, requestErrorResponse(error), resultOptions)
     }
 
-    const res = await app.fetch(req, {
-      event,
-      context,
-    })
+    const res = await app.fetch(req, createEnv(event, context))
 
     if (res.headers.get('$HAAL-returnBody'))
       return (await res.json()) as LambdaHandlerResult
