@@ -1,6 +1,34 @@
 # Changelog
 
 
+## v2.0.1
+
+[compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v2.0.0...v2.0.1)
+
+### 🩹 Fixes
+
+- Handle GET and HEAD payloads and preserve empty request headers ([3ed92b5](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/3ed92b5))
+- Do not append the VPC Lattice query string twice ([5c4215a](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/5c4215a))
+- Reject invalid hosts so they cannot change the routed path ([f583bca](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/f583bca))
+- Accept non-Latin headers and cookies in HTTP API events ([aee6009](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/aee6009))
+- Keep non-UTF-8 text and byte order marks intact in results ([0a4192d](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/0a4192d))
+- Pass requestContext to the app so the official getConnInfo works ([cd65ae9](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/cd65ae9))
+- Keep running GET / for events without a method ([a36c826](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/a36c826))
+
+### 📖 Documentation
+
+- Explain $HAAL-returnBody and SQS partial batch responses ([bde08ef](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/bde08ef))
+
+### 🤖 CI
+
+- Check npm provenance metadata and support guarded publish-only retries ([449e9e1](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/449e9e1))
+- Update Node actions and limit checkout credentials to read-only fetches ([1e2691f](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/1e2691f))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v2.0.0
 
 [compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v1.4.1...v2.0.0)
