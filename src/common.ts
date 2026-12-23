@@ -1,9 +1,13 @@
 import type { AdapterEvent } from './types'
 
+import { encodeBase64 } from 'hono/utils/encode'
 import { albProcessor, isLatticeEventV2, isProxyEventALB, isProxyEventV2, latticeV2Processor, v1Processor, v2Processor } from './request'
 import { isTriggerEvent, triggerProcessor } from './trigger'
 
-const CONTENT_TYPE_TEXT_REGEX = /^text\/(?:plain|html|css|javascript|csv)|(?:\/|\+)(?:json|xml)\s*(?:;|$)/
+const CONTENT_TYPE_TEXT_REGEX = /^text\/(?:plain|html|css|javascript|csv)|(?:\/|\+)(?:json|xml)\s*(?:;|$)/i
+// Archives, despite the `+xml` suffix.
+const CONTENT_TYPE_ARCHIVE_REGEX = /^application\/vnd\.(?:apple\.installer|mozilla\.xul)\+xml\s*(?:;|$)/i
+const NON_UTF8_CHARSET_REGEX = /;\s*charset=["']?(?!utf-?8["'\s;]|utf-?8$)[^"'\s;]/i
 const CONTENT_ENCODING_IDENTITY_REGEX = /^identity$/i
 
 /**
@@ -12,11 +16,7 @@ const CONTENT_ENCODING_IDENTITY_REGEX = /^identity$/i
  * `isContentTypeBinary` option.
  */
 export function defaultIsContentTypeBinary(contentType: string): boolean {
-  return !CONTENT_TYPE_TEXT_REGEX.test(contentType)
-}
-
-export function isContentTypeBinary(contentType: string) {
-  return defaultIsContentTypeBinary(contentType)
+  return CONTENT_TYPE_ARCHIVE_REGEX.test(contentType) || !CONTENT_TYPE_TEXT_REGEX.test(contentType)
 }
 
 export function isContentEncodingBinary(contentEncoding: string | null) {
@@ -25,6 +25,26 @@ export function isContentEncodingBinary(contentEncoding: string | null) {
 
 export interface ResultOptions {
   isContentTypeBinary?: (contentType: string) => boolean
+}
+
+/** Encode a response body for a Lambda result, which holds either UTF-8 text or base64. */
+export async function encodeBody(res: Response, options?: ResultOptions): Promise<{ body: string, isBase64Encoded: boolean }> {
+  const contentType = res.headers.get('content-type')
+  const isBinary = options?.isContentTypeBinary ?? defaultIsContentTypeBinary
+  const bytes = await res.arrayBuffer()
+
+  if ((contentType && isBinary(contentType)) || isContentEncodingBinary(res.headers.get('content-encoding')))
+    return { body: encodeBase64(bytes), isBase64Encoded: true }
+
+  // Bytes that are valid UTF-8 survive as text whatever the charset. Prefer that: a REST API
+  // without `binaryMediaTypes` does not decode base64.
+  const fatal = !options?.isContentTypeBinary && NON_UTF8_CHARSET_REGEX.test(contentType ?? '')
+  try {
+    return { body: new TextDecoder('utf-8', { ignoreBOM: true, fatal }).decode(bytes), isBase64Encoded: false }
+  }
+  catch {
+    return { body: encodeBase64(bytes), isBase64Encoded: true }
+  }
 }
 
 export abstract class EventProcessor<E extends AdapterEvent> {

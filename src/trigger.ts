@@ -5,9 +5,8 @@ import type { H } from 'hono/types'
 import type { EventProcessor } from './common'
 import type { AdapterEvent } from './types'
 import { Hono } from 'hono'
-import { encodeBase64 } from 'hono/utils/encode'
 import { mergePath } from 'hono/utils/url'
-import { isContentEncodingBinary, isContentTypeBinary } from './common'
+import { encodeBody } from './common'
 
 const METHOD = 'TRIGGER'
 const JSON_CONTENT_TYPE_REGEX = /^application\/json/
@@ -81,15 +80,7 @@ class TriggerEventProcessor implements EventProcessor<LambdaTriggerEvent> {
   }
 
   async createResult(event: LambdaTriggerEvent, res: Response): Promise<any> {
-    const contentType = res.headers.get('content-type')
-    let isBase64Encoded = !!(contentType && isContentTypeBinary(contentType))
-
-    if (!isBase64Encoded) {
-      const contentEncoding = res.headers.get('content-encoding')
-      isBase64Encoded = isContentEncodingBinary(contentEncoding)
-    }
-
-    const body = isBase64Encoded ? encodeBase64(await res.arrayBuffer()) : await res.text()
+    const { body, isBase64Encoded } = await encodeBody(res)
 
     const result = {
       body,
