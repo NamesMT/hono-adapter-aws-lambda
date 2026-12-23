@@ -1,5 +1,5 @@
 import type { LambdaEvent, LambdaRequestEvent, LambdaTriggerEvent } from '@namesmt/utils-lambda'
-import type { LambdaHandlerResult } from '#src/types.js'
+import type { LambdaContext, LambdaHandlerResult } from '#src/types.js'
 import { Hono } from 'hono'
 import { klona } from 'klona'
 
@@ -67,4 +67,11 @@ it('exposes requestContext, which the official getConnInfo reads', async () => {
   app.get('/ip', c => c.text(c.env.requestContext.http.sourceIp))
   const handler = handle(app) as ShimSimpleHandler
   await expect(handler(makeSampleEvent({ path: '/ip' }))).resolves.toMatchObject({ body: '171.250.162.216' })
+})
+
+it('returns the raw body of a $! trigger route that sets $HAAL-returnBody', async () => {
+  const app = new Hono()
+  const result = { batchItemFailures: [{ itemIdentifier: 'id2' }] }
+  createTriggerFactory(app).on('aws:sqs', '$!', c => c.json(result, 200, { '$HAAL-returnBody': '1' }))
+  await expect(handle(app)(makeTriggerEvent('aws:sqs'), {} as LambdaContext, () => {})).resolves.toEqual(result)
 })

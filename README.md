@@ -18,7 +18,7 @@
   - Multiple routes on the same eventSource support.
   - Uses a factory pattern, the internal trigger context (middlewares, env bindings) is decoupled from the main Hono app.
   - See [#10](https://github.com/NamesMT/hono-adapter-aws-lambda/issues/10) for more information.
-- [x] Support returning a Lambda response result directly, useful for returning the response of another invoked function.
+- [x] Support returning a Lambda response result directly, useful for returning the response of another invoked function. See [Returning a raw result](#returning-a-raw-result).
 
 ## Streaming responses
 
@@ -53,6 +53,30 @@ triggerFactory.on('aws:s3', '$!', c => c.text((c.env.event as S3Event).Records[0
 ```
 
 See some more examples in the test file: [test/index.test.ts](test/index.test.ts)
+
+### Returning a raw result
+
+By default a response is wrapped as `{ statusCode, headers, body, isBase64Encoded }`. Set the `$HAAL-returnBody` response header to any non-empty value to return the parsed JSON body as the Lambda result instead. With `streamHandle`, that JSON must be an HTTP-style result.
+
+For triggers, set it from a `$!` or `$=` route. Other ids are merged into one object, so their headers are lost.
+
+SQS reads failed messages from a top-level `batchItemFailures`, so partial batch responses need this header:
+```ts
+triggerFactory.on('aws:sqs', '$!', async (c) => {
+  const batchItemFailures: { itemIdentifier: string }[] = []
+  for (const record of (c.env.event as SQSEvent).Records) {
+    try {
+      await processRecord(record)
+    }
+    catch (error) {
+      console.error(error)
+      batchItemFailures.push({ itemIdentifier: record.messageId })
+    }
+  }
+  return c.json({ batchItemFailures }, 200, { '$HAAL-returnBody': '1' })
+})
+```
+Use `handle`, not `streamHandle`, and enable [`ReportBatchItemFailures`](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html#services-sqs-batchfailurereporting) on the event source mapping. Without that setting, SQS deletes the whole batch. For a FIFO queue, stop at the first failure and also return every message after it.
 
 ## Releasing
 
