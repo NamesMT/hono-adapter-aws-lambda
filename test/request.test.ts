@@ -1,7 +1,13 @@
-import type { ALBEvent, APIGatewayProxyEvent } from 'aws-lambda'
-import type { LatticeProxyEventV2 } from '#src/types.js'
-import { describe, expect, it } from 'vitest'
+import type { ALBEvent, APIGatewayProxyEvent, APIGatewayProxyEventV2 } from 'aws-lambda'
+import type { LambdaContext, LatticeProxyEventV2 } from '#src/types.js'
+import { Hono } from 'hono'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getProcessor } from '#src/common.js'
+import { handle } from '#src/handler.js'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function latticeEvent(overrides: Partial<LatticeProxyEventV2> = {}): LatticeProxyEventV2 {
   return {
@@ -122,4 +128,34 @@ it.each(['GET', 'HEAD', 'POST'])('normalizes ALB body and header metadata for %s
   expect(request.headers.get('x-empty')).toBe('')
   expect(request.headers.get('content-length')).toBe(httpMethod === 'POST' ? '3' : null)
   expect(await request.text()).toBe(httpMethod === 'POST' ? 'hé' : '')
+})
+
+describe('host validation', () => {
+  const albEvent = (event: Partial<ALBEvent>): ALBEvent => ({
+    body: null,
+    isBase64Encoded: false,
+    httpMethod: 'GET',
+    path: '/public',
+    requestContext: { elb: { targetGroupArn: 'group' } },
+    ...event,
+  })
+  const badHosts = ['x/admin#', 'a.example/admin?', 'a.example\\admin?', 'user@a.example', '']
+
+  it.each(badHosts.flatMap(host => [
+    ['ALB', host, albEvent({ headers: { host } })],
+    ['ALB multi-value', host, albEvent({ multiValueHeaders: { Host: [host] } })],
+    ['REST API without domainName', host, { ...albEvent({ headers: { host } }), requestContext: {} } as APIGatewayProxyEvent],
+    ['HTTP API domainName', host, { rawPath: '/public', rawQueryString: '', requestContext: { domainName: host, http: { method: 'GET' } } } as APIGatewayProxyEventV2],
+    ['VPC Lattice', host, latticeEvent({ headers: { host: [host] } })],
+  ] as const))('answers 400 for %s host %j', async (_, _host, event) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const app = new Hono().all('*', c => c.text(c.req.path))
+    const result = await handle(app)(event, {} as LambdaContext, () => {})
+    expect(result).toMatchObject({ statusCode: 400, body: 'Invalid request' })
+  })
+
+  it.each(['a.example', 'a_b.example:8080', '127.0.0.1', '[::1]:3000'])('accepts %s', (host) => {
+    const event = albEvent({ headers: { host } })
+    expect(getProcessor(event).createRequest(event).url).toBe(`https://${host}/public`)
+  })
 })

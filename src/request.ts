@@ -8,6 +8,8 @@ import { defaultIsContentTypeBinary, isContentEncodingBinary } from './common'
 
 // eslint-disable-next-line no-control-regex
 const NON_ASCII_REGEX = /[^\x00-\x7F]/
+// Same rule as upstream's fix for GHSA-fchq-xxfc-3c5m
+const VALID_HOST_REGEX = /^(?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/i
 
 function sanitizeHeaderValue(value: string): string {
   // Check if the value contains non-ASCII characters (char codes > 127)
@@ -38,6 +40,10 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
       = event.requestContext && 'domainName' in event.requestContext
         ? event.requestContext.domainName
         : headers.get('host') ?? undefined
+    // The host is joined into the URL as text, so delimiters in it would change the routed path.
+    if (domainName !== undefined && !VALID_HOST_REGEX.test(domainName))
+      throw new TypeError('Invalid host')
+
     const path = this.getPath(event)
     const urlPath = `https://${domainName}${path}`
     const url = queryString ? `${urlPath}?${queryString}` : urlPath
