@@ -1,6 +1,26 @@
 # Changelog
 
 
+## v3.0.0
+
+[compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v2.0.1...v3.0.0)
+
+### 🚀 Enhancements
+
+- ⚠️  Reject the invocation when a trigger fails ([7aaf7c7](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/7aaf7c7))
+
+### 📖 Documentation
+
+- Explain how to upgrade triggers from 2.x to 3.0 ([1d08d3b](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/1d08d3b))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Reject the invocation when a trigger fails ([7aaf7c7](https://github.com/NamesMT/hono-adapter-aws-lambda/commit/7aaf7c7))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v2.0.1
 
 [compare changes](https://github.com/NamesMT/hono-adapter-aws-lambda/compare/v2.0.0...v2.0.1)
