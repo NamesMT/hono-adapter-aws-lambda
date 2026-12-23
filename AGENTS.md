@@ -41,7 +41,7 @@ pnpm run dev             # alias of `pnpm run watch`
 - `src/index.ts` — public entry; re-exports `handle`/`streamHandle` (`handler.ts`), the trigger API
   (`trigger.ts`) and `types.ts`. `src/request.ts` turns events into requests, `src/common.ts` picks
   the processor and holds binary content-type helpers, `src/utils/event.ts` builds minimal events.
-- `test/index.test.ts` covers routing, `test/request.test.ts` covers event conversion and `test/stream.test.ts` exercises streaming with a stub Lambda runtime and real Node streams.
+- `test/index.test.ts` covers routing, `test/request.test.ts` covers event conversion, `test/trigger.test.ts` covers trigger failures and `test/stream.test.ts` exercises streaming with a stub Lambda runtime and real Node streams.
 - `package.json`: `imports` maps `#src/*` -> `./src/*`; `exports`/`main`/`module`/`types` point at
   `dist/`, and `files` ships only `dist`.
 - `.github/workflows/` — `ci.yml` runs lint + types + `pnpm test` (no coverage) on Node 22.x for
@@ -109,4 +109,5 @@ commit/tag/changelog locally and only skips the push, GitHub release and npm pub
 - Release changelogen uses `--clean`: it fails on a non-empty `git status --porcelain` (ignored `dist/` does not count).
 - `handle()` and `streamHandle()` accept `HandleConfigOptions`: `easyRouteKey` fills a minimal request from `routeKey` when the event has no `requestContext.http`, and `isContentTypeBinary` overrides the default text/binary split.
 - Route the adapter by setting the `$HAAL-returnBody` response header: both handlers then return the parsed JSON body as the Lambda result instead of going through `createResult`.
+- A failed trigger must reject the invocation: Lambda ignores `statusCode` for triggers and treats any returned value as success. See `assertTriggerSucceeded` in `src/trigger.ts`.
 - `repository.url` must keep the canonical `NamesMT` casing — with `--provenance`, npm fails the publish when the URL owner does not match the GitHub owner.

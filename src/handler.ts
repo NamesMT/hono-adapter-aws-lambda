@@ -5,7 +5,8 @@ import type { AdapterEvent, LambdaContext, LambdaHandler, LambdaHandlerResult, L
 import { Buffer } from 'node:buffer'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
-import { getProcessor } from './common'
+import { getProcessor, isRequestEvent } from './common'
+import { assertTriggerSucceeded, trackTrigger } from './trigger'
 import { minimalEvent } from './utils/event'
 
 function resultToStreamMetadata(result: APIGatewayProxyStructuredResultV2) {
@@ -66,16 +67,22 @@ export function streamHandle<
   return awslambda.streamifyResponse<AdapterEvent>(async (event, responseStream, context) => {
     let metadata: Record<string, unknown>
     let body: Readable
+    let isHttp = true
     try {
       await processConfig(event, context, handleConfig)
+      isHttp = isRequestEvent(event)
+      const processor = getProcessor(event)
       let request: Request | Response
       try {
-        request = getProcessor(event).createRequest(event)
+        request = processor.createRequest(event)
       }
       catch (error) {
         request = requestErrorResponse(error)
       }
+      const triggerRun = request instanceof Response ? undefined : trackTrigger(event, request)
       const res = request instanceof Response ? request : await app.fetch(request, createEnv(event, context))
+      if (triggerRun)
+        assertTriggerSucceeded(event, triggerRun, res)
 
       if (res.headers.get('$HAAL-returnBody')) {
         const result = await res.json() as APIGatewayProxyStructuredResultV2
@@ -89,6 +96,8 @@ export function streamHandle<
       }
     }
     catch (error) {
+      if (!isHttp)
+        throw error
       console.error('Error processing request:', error)
       metadata = { statusCode: 500 }
       body = Readable.from('Internal Server Error')
@@ -120,7 +129,10 @@ export function handle<E extends Env = Env, S extends Schema = {}, BasePath exte
       return processor.createResult(event, requestErrorResponse(error), resultOptions)
     }
 
+    const triggerRun = trackTrigger(event, req)
     const res = await app.fetch(req, createEnv(event, context))
+    if (triggerRun)
+      assertTriggerSucceeded(event, triggerRun, res)
 
     if (res.headers.get('$HAAL-returnBody'))
       return (await res.json()) as LambdaHandlerResult

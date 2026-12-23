@@ -1,7 +1,7 @@
 import type { AdapterEvent } from './types'
 
 import { encodeBase64 } from 'hono/utils/encode'
-import { albProcessor, isLatticeEventV2, isProxyEventALB, isProxyEventV2, latticeV2Processor, v1Processor, v2Processor } from './request'
+import { albProcessor, isLatticeEventV2, isProxyEventALB, isProxyEventV1, isProxyEventV2, latticeV2Processor, v1Processor, v2Processor } from './request'
 import { isTriggerEvent, triggerProcessor } from './trigger'
 
 const CONTENT_TYPE_TEXT_REGEX = /^text\/(?:plain|html|css|javascript|csv)|(?:\/|\+)(?:json|xml)\s*(?:;|$)/i
@@ -53,6 +53,11 @@ export abstract class EventProcessor<E extends AdapterEvent> {
   abstract createResult(event: E, res: Response, options?: ResultOptions): Promise<any>
 }
 
+export function isRequestEvent(event: AdapterEvent): boolean {
+  return !isTriggerEvent(event)
+    && (isProxyEventALB(event) || isProxyEventV2(event) || isLatticeEventV2(event) || isProxyEventV1(event))
+}
+
 export function getProcessor(event: AdapterEvent): EventProcessor<AdapterEvent> {
   if (isTriggerEvent(event))
     return triggerProcessor
@@ -64,6 +69,9 @@ export function getProcessor(event: AdapterEvent): EventProcessor<AdapterEvent> 
 
   if (isLatticeEventV2(event))
     return latticeV2Processor
+
+  if (!isProxyEventV1(event))
+    throw new Error('Unsupported Lambda event: not an HTTP request or a known trigger')
 
   return v1Processor
 }
