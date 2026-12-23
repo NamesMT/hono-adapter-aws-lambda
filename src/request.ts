@@ -56,7 +56,8 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
     const urlPath = `https://${domainName}${path}`
     const url = queryString ? `${urlPath}?${queryString}` : urlPath
 
-    const method = this.getMethod(event)
+    // Events that are neither HTTP requests nor known triggers have no method. They run `GET /`.
+    const method = this.getMethod(event) ?? 'GET'
     const requestInit: RequestInit = {
       headers,
       method,
