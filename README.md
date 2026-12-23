@@ -22,7 +22,7 @@
 
 ## Streaming responses
 
-`streamHandle(app)` uses the Lambda streaming runtime. It waits for the destination to finish and decodes base64 bodies on forwarded Lambda results. If setup fails before headers are sent, the adapter returns HTTP 500. After streaming starts, a failed transfer rejects the handler without appending an error message to the payload.
+`streamHandle(app)` uses the Lambda streaming runtime. It waits for the destination to finish and decodes base64 bodies on forwarded Lambda results. An invalid request, such as a malformed `Host`, returns HTTP 400. Any other failure before headers are sent returns HTTP 500. After streaming starts, a failed transfer rejects the handler without appending an error message to the payload.
 
 ## Usage
 ### Install package:

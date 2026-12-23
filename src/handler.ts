@@ -34,6 +34,13 @@ function responseToStreamMetadata(res: Response) {
   }
 }
 
+function requestErrorResponse(error: unknown): Response {
+  console.error('Error processing request:', error)
+  return error instanceof TypeError
+    ? new Response('Invalid request', { status: 400 })
+    : new Response('Internal Server Error', { status: 500 })
+}
+
 export interface HandleConfigOptions {
   /**
    * This allows you to easier invoke HTTP routes manually by parsing `event.routeKey` for method and path.
@@ -56,8 +63,14 @@ export function streamHandle<
     let body: Readable
     try {
       await processConfig(event, context, handleConfig)
-      const req = getProcessor(event).createRequest(event)
-      const res = await app.fetch(req, { event, context })
+      let request: Request | Response
+      try {
+        request = getProcessor(event).createRequest(event)
+      }
+      catch (error) {
+        request = requestErrorResponse(error)
+      }
+      const res = request instanceof Response ? request : await app.fetch(request, { event, context })
 
       if (res.headers.get('$HAAL-returnBody')) {
         const result = await res.json() as APIGatewayProxyStructuredResultV2
@@ -99,11 +112,7 @@ export function handle<E extends Env = Env, S extends Schema = {}, BasePath exte
       req = processor.createRequest(event)
     }
     catch (error) {
-      console.error('Error processing request:', error)
-      const errorResponse = error instanceof TypeError
-        ? new Response('Invalid request', { status: 400 })
-        : new Response('Internal Server Error', { status: 500 })
-      return processor.createResult(event, errorResponse, resultOptions)
+      return processor.createResult(event, requestErrorResponse(error), resultOptions)
     }
 
     const res = await app.fetch(req, {

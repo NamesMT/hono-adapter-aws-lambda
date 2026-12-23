@@ -24,7 +24,7 @@ function setup(response: Response) {
   })
   const end = vi.spyOn(sink, 'end')
   const handler = streamHandle(app) as unknown as (input: typeof event, output: Writable) => Promise<void>
-  return { run: () => handler(event, sink), sink, from, end, chunks }
+  return { run: (input = event) => handler(input, sink), sink, from, end, chunks }
 }
 
 it('waits for a slow destination to finish and ends exactly once', async () => {
@@ -103,4 +103,19 @@ it('limits reads while a client is still draining the first chunk', async () => 
   expect(atFirstDrain).toBeGreaterThan(0)
   expect(atFirstDrain).toBeLessThan(32)
   expect(Buffer.concat(chunks).byteLength).toBe(32 * 64 * 1024)
+})
+
+it('answers 400 for an invalid host', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { run, sink, from, chunks } = setup(new Response('ok'))
+  await run({ ...event, requestContext: { ...event.requestContext, domainName: 'x/admin#' } })
+  expect(from).toHaveBeenCalledWith(sink, expect.objectContaining({ statusCode: 400 }))
+  expect(Buffer.concat(chunks).toString()).toBe('Invalid request')
+})
+
+it('keeps a TypeError thrown after routing a 500', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { run, sink, from } = setup(new Response('null', { headers: { '$HAAL-returnBody': '1' } }))
+  await run()
+  expect(from).toHaveBeenCalledWith(sink, expect.objectContaining({ statusCode: 500 }))
 })
