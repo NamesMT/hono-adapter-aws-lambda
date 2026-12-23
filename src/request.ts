@@ -3,8 +3,8 @@ import type { ALBEvent, APIGatewayProxyEvent, APIGatewayProxyEventV2, APIGateway
 import type { EventProcessor, ResultOptions } from './common'
 
 import type { AdapterEvent, LambdaHandlerResult, LatticeProxyEventV2 } from './types'
-import { decodeBase64, encodeBase64 } from 'hono/utils/encode'
-import { defaultIsContentTypeBinary, isContentEncodingBinary } from './common'
+import { decodeBase64 } from 'hono/utils/encode'
+import { encodeBody } from './common'
 
 // eslint-disable-next-line no-control-regex
 const NON_ASCII_REGEX = /[^\x00-\x7F]/
@@ -76,16 +76,7 @@ abstract class RequestEventProcessor<E extends LambdaRequestEvent> implements Ev
   }
 
   async createResult(event: E, res: Response, options?: ResultOptions): Promise<LambdaHandlerResult> {
-    const contentType = res.headers.get('content-type')
-    const isContentTypeBinaryFn = options?.isContentTypeBinary ?? defaultIsContentTypeBinary
-    let isBase64Encoded = !!(contentType && isContentTypeBinaryFn(contentType))
-
-    if (!isBase64Encoded) {
-      const contentEncoding = res.headers.get('content-encoding')
-      isBase64Encoded = isContentEncodingBinary(contentEncoding)
-    }
-
-    const body = isBase64Encoded ? encodeBase64(await res.arrayBuffer()) : await res.text()
+    const { body, isBase64Encoded } = await encodeBody(res, options)
 
     const result = {
       body,

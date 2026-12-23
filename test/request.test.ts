@@ -1,5 +1,6 @@
 import type { ALBEvent, APIGatewayProxyEvent, APIGatewayProxyEventV2 } from 'aws-lambda'
-import type { LambdaContext, LatticeProxyEventV2 } from '#src/types.js'
+import type { LambdaContext, LambdaTriggerEvent, LatticeProxyEventV2 } from '#src/types.js'
+import { Buffer } from 'node:buffer'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getProcessor } from '#src/common.js'
@@ -186,5 +187,53 @@ describe('headers and cookies of HTTP API events', () => {
     ['headers.cookie with empty cookies', { cookie: 'name=日本; latin=José; plain=a%20b' }, []],
   ] as [string, Record<string, string>, string[] | undefined][])('reads %s', (_, headers, cookies) => {
     expect(createRequest(headers, cookies).headers.get('cookie')).toBe('name=%E6%97%A5%E6%9C%AC; latin=José; plain=a%20b')
+  })
+})
+
+it('lets a custom isContentTypeBinary decide for every charset', async () => {
+  const response = new Response(Buffer.from([0xFF]), { headers: { 'content-type': 'text/html; charset=shift_jis' } })
+  const event = latticeEvent()
+  await expect(getProcessor(event).createResult(event, response, { isContentTypeBinary: () => false })).resolves.toMatchObject({ isBase64Encoded: false })
+})
+
+describe.each([
+  ['HTTP', latticeEvent()],
+  ['trigger', { eventSource: 'aws:s3' } as unknown as LambdaTriggerEvent],
+])('%s result encoding', (_, event) => {
+  const createResult = (body: string | Buffer<ArrayBuffer>, contentType: string) =>
+    getProcessor(event).createResult(event, new Response(body, { headers: { 'content-type': contentType } }))
+
+  // The bytes below are not valid UTF-8.
+  it.each([
+    'text/html; charset=shift_jis',
+    'text/csv; Charset=\'ISO-8859-1\'',
+    'application/json;charset="iso-8859-1"',
+    'application/vnd.apple.installer+xml',
+    'application/vnd.mozilla.xul+xml',
+  ])('sends %s as base64', async (contentType) => {
+    const bytes = Buffer.from([0x82, 0xA0])
+    await expect(createResult(bytes, contentType)).resolves.toMatchObject({ body: bytes.toString('base64'), isBase64Encoded: true })
+  })
+
+  it.each([
+    'text/html; charset=UTF-8',
+    'text/html; charset="utf-8"',
+    'text/plain;charset=utf8; format=flowed',
+    'text/plain; Charset=\'UTF-8\'',
+    'text/plain; charset=',
+    'text/html; charset=us-ascii',
+    'text/csv; charset="ISO-8859-1"',
+    'Application/JSON',
+    'application/soap+xml',
+  ])('sends %s as text', async (contentType) => {
+    await expect(createResult('é', contentType)).resolves.toMatchObject({ body: 'é', isBase64Encoded: false })
+  })
+
+  it('keeps invalid bytes in UTF-8 text as text', async () => {
+    await expect(createResult(Buffer.from([0x61, 0xFF]), 'text/plain')).resolves.toMatchObject({ body: 'a\uFFFD', isBase64Encoded: false })
+  })
+
+  it('keeps a UTF-8 byte order mark', async () => {
+    await expect(createResult('\uFEFFa,b', 'text/csv')).resolves.toMatchObject({ body: '\uFEFFa,b' })
   })
 })
